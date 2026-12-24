@@ -1,0 +1,119 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Master Grip</title>
+<meta name="theme-color" content="#000000"><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
+.w{max-width:640px;margin:auto;padding:10px}header img{width:100%;display:block;background:#fff;border-radius:4px;border-bottom:5px solid var(--ac)}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:8px 0}h1{font:italic 800 1.4rem system-ui;margin:12px 0;border-left:6px solid var(--ac);padding-left:8px}
+button,input,select{font:inherit;min-height:44px;border-radius:6px;border:1px solid #8886;background:var(--cd);color:var(--tx);padding:6px 10px;max-width:100%}
+button{cursor:pointer}nav button{font-size:.8rem;padding:4px}.on,.p{background:var(--ac);color:var(--bt);font-weight:700;border-color:var(--ac)}
+label{display:block;margin:10px 0 3px;font-size:.9rem}.r{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.r>input,.r>select{flex:1;min-width:0}
+.f>input,.f>select{width:100%}.i{background:var(--cd);border-radius:6px;padding:8px 12px 8px 28px}li{margin:4px 0}
+.it{display:flex;gap:6px;align-items:center;background:var(--cd);padding:4px 4px 4px 10px;margin-top:4px;border-radius:6px}.it span{flex:1}
+h2{font-size:1.05rem;margin:22px 0 6px}.sc{overflow-x:auto;background:var(--cd);border-radius:6px}svg{display:block;fill:var(--tx);font-size:12px}
+.big{font-size:2rem;font-weight:800;text-align:center}
+</style></head><body><div class="w"><header><img src="Master_Grip_1.png" alt="Master Grip MG87 Racing Team"></header><nav id="nav"></nav><h1 id="h"></h1>
+<div class="r"><button onclick="back()">Voltar</button><button onclick="help()">Instruções</button></div><ul class="i" id="help" hidden></ul><main id="m"></main></div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){alert('Não foi possível salvar no celular.')}};
+const DC={bg:'#000000',cd:'#17201a',tx:'#f4fff6',ac:'#00e830',bt:'#000000',c1:'#00e830',c2:'#ffffff',c3:'#ffb000'};
+let cfg=Object.assign({tracks:[],cars:[],feats:[],event:'',who:'',tu:'°C',gu:'N.m'},load('mg_cfg',{}));cfg.col={...DC,...cfg.col};
+let recs=load('mg_recs',[]),screen='new',hist=[],edit=null,draft=null;
+const S={new:['Novo registro','Novo registro de pista'],graf:['Gráficos','Gráficos'],csv:['Exportar / Importar','Exportar / Importar'],cfg:['⚙ Config.','Configurações']};
+// chave, rótulo, tipo (t=temperatura, g=grip)
+const NUM=[['tab','Temperatura do pneu AB','t'],['tpb','Temperatura do pneu PB','t'],['tpista','Temperatura da pista na largada','t'],['tar','Temperatura do Ar','t'],['gl','Grip na Largada','g'],['gf','Grip na Fotocélula','g'],['g60','Grip 60 pés','g'],['um','Umidade relativa do Ar','%'],['t60','Tempo 60 pés','s'],['t201','Tempo 201 metros','s']];
+const unit=t=>t=='t'?cfg.tu:t=='g'?cfg.gu:t;
+const GF={'N.m':1,'Kgfm':9.80665,'Lb.ft':1.355818};
+// valor do registro convertido para a unidade atual
+function val(r,k){const t=NUM.find(n=>n[0]==k)[2];if(r[k]===''||r[k]==null)return null;let v=+r[k];if(!isFinite(v))return null;
+if(t=='t'&&r.tu!=cfg.tu)v=cfg.tu=='°F'?v*9/5+32:(v-32)*5/9;if(t=='g'&&r.gu!=cfg.gu)v=v*GF[r.gu]/GF[cfg.gu];return v}
+const fmt=v=>v==null?'-':+v.toFixed(3),dbr=d=>String(d).split('-').reverse().join('/');
+const now=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return{data:`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`,hora:`${p(d.getHours())}:${p(d.getMinutes())}`}};
+const opts=(a,s,first)=>(first!=null?`<option value="">${first}</option>`:'')+[...new Set([...a,...(s?[s]:[])])].map(v=>`<option value="${esc(v)}"${v==s?' selected':''}>${esc(v)}</option>`).join('');
+const sorted=()=>[...recs].sort((a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora)||a.puxada-b.puxada);
+function go(s){if(s!=screen)hist.push(screen);screen=s;render()}
+function back(){if(hist.length){screen=hist.pop();render()}else if(edit){edit=draft=null;render()}}
+function help(){$('help').hidden=!$('help').hidden}
+function colors(){for(const k in cfg.col)document.documentElement.style.setProperty('--'+k,cfg.col[k])}
+function render(){colors();$('nav').innerHTML=Object.keys(S).map(k=>`<button class="${k==screen?'on':''}" onclick="go('${k}')">${S[k][0]}</button>`).join('');
+$('h').textContent=S[screen][1];$('help').hidden=true;$('help').innerHTML=HELP[screen].map(t=>`<li>${t}</li>`).join('');V[screen]();scrollTo(0,0)}
+const HELP={new:['Nome da pista: escolha uma pista cadastrada em Configurações.','Data e Hora: edite ou toque em Atual.','Puxada: número da passagem no dia (1, 2, 3...). O app sugere a próxima.','Veículo e Característica: escolha nas listas cadastradas.','Temperaturas (pneu AB, pneu PB, pista na largada e ar): digite a leitura na unidade indicada.','Grip na Largada: medição na posição da roda traseira no piso.','Grip na Fotocélula: medição na posição da roda dianteira.','Grip 60 pés: medição no ponto dos 60 pés.','Umidade: de 0 a 100 %.','Tempos de 60 pés e 201 metros: em segundos, até 3 casas decimais.','Evento e Quem registra vêm de Configurações.'],
+graf:['Escolha a pista e uma data que já tenha registros.','Marque os tipos de grip. Cada cor é um tipo e o número sob a barra é a puxada.','Correlação: escolha duas colunas. Perto de 1: sobem juntas. Perto de -1: uma sobe e a outra desce. Perto de 0: pouca relação linear. Poucos registros dão um resultado pouco confiável.'],
+csv:['Exportar: escolha data de início e fim (vazio = todos) e toque em Exportar CSV.','Na primeira vez escolha a pasta; o app tenta abrir nela nas próximas.','Incorporar CSV: soma os registros do arquivo aos atuais, sem repetir os já existentes.','Substituir CSV: apaga os registros atuais e usa somente o arquivo. Exporte um backup antes.'],
+cfg:['Pistas, veículos e características: digite e toque em Adicionar. Use o lápis para editar e a lixeira para apagar.','Nome do evento: etapa da corrida, gravada nos próximos registros.','Quem registra: nome gravado nos próximos registros.','Temperatura e Grip: unidades usadas nos campos; os registros antigos são convertidos na exibição.','Cores: toque em uma cor para mudar. Restaurar volta ao padrão.']};
+const V={
+new(){const r=draft||{...now(),pista:cfg.tracks[0]||'',veiculo:cfg.cars[0]||'',carac:'',puxada:''};
+const sel=(k,l,a)=>`<label for="${k}">${l}</label><select id="${k}">${opts(a,r[k],a.length?'Selecione':'Cadastre em Configurações')}</select>`;
+const when=(k,l,t)=>`<label for="${k}">${l}</label><div class="r"><input type="${t}" id="${k}" value="${esc(r[k])}"><button onclick="$('${k}').value=now().${k}">Atual</button></div>`;
+$('m').innerHTML=`<div class="f">${sel('pista','Nome da pista',cfg.tracks)}</div>${when('data','Data','date')}<div class="f"><label for="puxada">Puxada</label><input id="puxada" type="number" min="1" inputmode="numeric" value="${esc(r.puxada)}"></div>${when('hora','Hora','time')}<div class="f">${sel('veiculo','Veículo',cfg.cars)}${sel('carac','Característica do veículo',cfg.feats)}${NUM.map(([k,l,t])=>`<label for="${k}">${l} (${unit(t)})</label><input id="${k}" type="number" step="${t=='s'?'0.001':'any'}" inputmode="decimal" value="${esc(edit?fmt(val(r,k)).toString().replace(/^-$/,''):r[k])}">`).join('')}</div>
+<p>Evento: <b>${esc(edit?r.evento:cfg.event)||'-'}</b><br>Quem registra: <b>${esc(edit?r.quem:cfg.who)||'-'}</b></p><button class="p" style="width:100%" onclick="saveRec()">${edit?'Salvar alterações':'Salvar registro'}</button>
+<h2>Registros salvos (${recs.length})</h2>${sorted().reverse().slice(0,30).map(x=>`<div class="it"><span>${dbr(x.data)} ${esc(x.hora)}, puxada ${esc(x.puxada)}<br><small>${esc(x.pista)}</small></span><button aria-label="Editar" onclick="editRec('${esc(x.id)}')">✏️</button><button aria-label="Apagar" onclick="delRec('${esc(x.id)}')">🗑️</button></div>`).join('')||'<p>Nenhum registro ainda.</p>'}`;
+const sug=()=>{if(!edit)$('puxada').value=Math.max(0,...recs.filter(x=>x.data==$('data').value&&x.pista==$('pista').value).map(x=>+x.puxada||0))+1};
+if(!draft)sug();$('pista').onchange=$('data').onchange=sug},
+cfg(){const list=(k,l,b)=>`<h2>${l}</h2><div class="r"><input id="n_${k}" aria-label="${l}" placeholder="${l}"><button class="p" onclick="add('${k}')">${b}</button></div>${cfg[k].map((v,i)=>`<div class="it"><span>${esc(v)}</span><button aria-label="Editar" onclick="ren('${k}',${i})">✏️</button><button aria-label="Apagar" onclick="del('${k}',${i})">🗑️</button></div>`).join('')}`;
+const txt=(k,l)=>`<div class="f"><h2>${l}</h2><input aria-label="${l}" value="${esc(cfg[k])}" oninput="cfg.${k}=this.value;save('mg_cfg',cfg)"></div>`;
+const us=(k,l,a)=>`<h2>${l}</h2><div class="r">${a.map(u=>`<button class="${cfg[k]==u?'on':''}" onclick="setU('${k}','${u}')">${u}</button>`).join('')}</div>`;
+const CN={bg:'Fundo',cd:'Campos e cartões',tx:'Texto',ac:'Destaque',bt:'Texto do destaque',c1:'Gráfico: largada',c2:'Gráfico: fotocélula',c3:'Gráfico: 60 pés'};
+$('m').innerHTML=list('tracks','Pistas','Adicionar pista')+txt('event','Nome do evento')+list('cars','Veículo','Adicionar veículo')+list('feats','Característica do veículo','Adicionar característica')+txt('who','Quem registra')+us('tu','Temperatura',['°C','°F'])+us('gu','Grip',['N.m','Kgfm','Lb.ft'])+'<h2>Cores do tema</h2>'+Object.keys(CN).map(k=>`<div class="it"><span>${CN[k]}</span><input type="color" style="width:64px;padding:2px" aria-label="${CN[k]}" value="${cfg.col[k]}" oninput="cfg.col.${k}=this.value;colors();save('mg_cfg',cfg)"></div>`).join('')+'<p><button onclick="cfg.col={...DC};save(\'mg_cfg\',cfg);render()">Restaurar cores padrão</button></p>'},
+graf(){if(!recs.length){$('m').innerHTML='<p>Salve um registro para gerar gráficos.</p>';return}
+const tr=[...new Set(recs.map(r=>r.pista))],co=(id,s)=>`<select id="${id}">${NUM.map(n=>`<option value="${n[0]}"${n[0]==s?' selected':''}>${n[1]}</option>`).join('')}</select>`;
+$('m').innerHTML=`<h2>Grip por puxada</h2><div class="f"><label for="gp">Nome da pista</label><select id="gp">${opts(tr,sorted().pop().pista)}</select><label for="gd">Data</label><select id="gd"></select></div><p class="r">${['gl','gf','g60'].map((k,i)=>`<label><input type="checkbox" class="gk" value="${k}" checked style="min-height:0"> <span style="color:var(--c${i+1})">■</span> ${NUM.find(n=>n[0]==k)[1]}</label>`).join('')}</p><div class="sc" id="bars"></div>
+<h2>Correlação</h2><div class="f"><label for="cp">Pista</label><select id="cp">${opts(tr,'','Todas as pistas')}</select><label for="cx">Eixo X</label>${co('cx','tpista')}<label for="cy">Eixo Y</label>${co('cy','gl')}</div><p></p><div class="sc" id="sca"></div><div class="big" id="cr"></div>`;
+const dates=()=>{const d=[...new Set(recs.filter(r=>r.pista==$('gp').value).map(r=>r.data))].sort().reverse();$('gd').innerHTML=d.map(x=>`<option value="${esc(x)}">${esc(dbr(x))}</option>`).join('')};
+dates();$('gp').onchange=()=>{dates();bars()};$('gd').onchange=bars;document.querySelectorAll('.gk').forEach(c=>c.onchange=bars);$('cp').onchange=$('cx').onchange=$('cy').onchange=corr;bars();corr()},
+csv(){$('m').innerHTML=`<h2>Exportar</h2><div class="f"><label for="di">Data de início</label><input type="date" id="di"><label for="df">Data de fim</label><input type="date" id="df"></div><p><button class="p" onclick="exportCSV()">Exportar CSV</button></p><h2>Importar CSV</h2><div class="r"><button onclick="pick(false)">Incorporar CSV</button><button onclick="pick(true)">Substituir CSV</button></div><input type="file" id="file" accept=".csv,text/csv,text/comma-separated-values" hidden><p id="msg" role="status"></p>`}};
+function saveRec(){const r={id:edit||Date.now().toString(36)+Math.random().toString(36).slice(2,7),tu:cfg.tu,gu:cfg.gu};
+for(const k of ['pista','data','puxada','hora','veiculo','carac',...NUM.map(n=>n[0])])r[k]=$(k).value;
+const old=recs.find(x=>x.id==edit);r.evento=old?old.evento:cfg.event;r.quem=old?old.quem:cfg.who;
+if(!r.pista||!r.data||!r.puxada)return alert('Preencha pista, data e puxada.');
+const next=old?recs.map(x=>x.id==edit?r:x):[...recs,r];if(!save('mg_recs',next))return;recs=next;edit=draft=null;render();alert('Registro salvo.')}
+function editRec(id){edit=id;draft=recs.find(x=>x.id==id);render()}
+function delRec(id){if(confirm('Apagar este registro?')){recs=recs.filter(x=>x.id!=id);save('mg_recs',recs);if(edit==id)edit=draft=null;render()}}
+function upd(){save('mg_cfg',cfg);render()}
+function add(k){const v=$('n_'+k).value.trim();if(v&&!cfg[k].includes(v)){cfg[k].push(v);upd()}}
+function ren(k,i){const v=(prompt('Editar',cfg[k][i])||'').trim();if(v){cfg[k][i]=v;upd()}}
+function del(k,i){if(confirm('Apagar "'+cfg[k][i]+'"?')){cfg[k].splice(i,1);upd()}}
+function setU(k,u){const y=scrollY;cfg[k]=u;edit=draft=null;upd();scrollTo(0,y)}
+function bars(){const keys=[...document.querySelectorAll('.gk:checked')].map(c=>c.value),a=sorted().filter(r=>r.pista==$('gp').value&&r.data==$('gd').value).sort((a,b)=>a.puxada-b.puxada);
+if(!keys.length||!a.length){$('bars').innerHTML='<p>Marque ao menos um tipo de grip.</p>';return}
+const all=keys.flatMap(k=>a.map(r=>val(r,k)??0)),hi=Math.max(0,...all)||1,lo=Math.min(0,...all),gw=Math.max(a.length*44+20,105),W=Math.max(340,gw*keys.length+10),y=v=>25+(hi-v)/(hi-lo)*200;
+let s=`<svg width="${W}" height="315" viewBox="0 0 ${W} 315" text-anchor="middle"><text x="8" y="14" text-anchor="start">Grip (${cfg.gu})</text>`;
+keys.forEach((k,g)=>{const x0=(W-gw*keys.length)/2+g*gw,n=['gl','gf','g60'].indexOf(k),pad=(gw-a.length*44)/2;
+a.forEach((r,i)=>{const v=val(r,k),x=x0+pad+i*44;if(v!=null)s+=`<rect x="${x+4}" y="${Math.min(y(v),y(0))}" width="36" height="${Math.abs(y(v)-y(0))}" fill="var(--c${n+1})" stroke="var(--tx)" stroke-width=".5"/>`;
+s+=`<text x="${x+22}" y="${Math.min(y(v??0),y(0))-4}">${v==null?'-':+v.toFixed(1)}</text><text x="${x+22}" y="242">${esc(r.puxada)}</text>`});
+s+=`<text x="${x0+gw/2}" y="260" font-weight="bold">Puxada</text><text x="${x0+gw/2}" y="276">${['Largada','Fotocélula','60 pés'][n]}</text>`});
+const ev=[...new Set(a.map(r=>r.evento).filter(Boolean))].join(', ')||'Sem evento';
+$('bars').innerHTML=s+`<line x1="5" x2="${W-5}" y1="${y(0)}" y2="${y(0)}" stroke="var(--tx)"/><text x="${W/2}" y="304">${esc(ev)} - ${esc(dbr($('gd').value))}</text></svg>`}
+function corr(){const kx=$('cx').value,ky=$('cy').value,p=recs.filter(r=>!$('cp').value||r.pista==$('cp').value).map(r=>[val(r,kx),val(r,ky)]).filter(q=>q[0]!=null&&q[1]!=null),n=p.length;
+if(!n){$('sca').innerHTML='<p>Sem registros com as duas colunas preenchidas.</p>';$('cr').textContent='';return}
+const X=p.map(q=>q[0]),Y=p.map(q=>q[1]),m=a=>a.reduce((s,v)=>s+v,0)/n,mx=m(X),my=m(Y);let a=0,b=0,c=0;p.forEach(([x,y])=>{a+=(x-mx)*(y-my);b+=(x-mx)**2;c+=(y-my)**2});
+const x0=Math.min(...X),x1=Math.max(...X),y0=Math.min(...Y),y1=Math.max(...Y),sx=v=>55+(v-x0)/(x1-x0||1)*265,sy=v=>210-(v-y0)/(y1-y0||1)*180,L=k=>{const f=NUM.find(q=>q[0]==k);return f[1]+' ('+unit(f[2])+')'};
+$('sca').innerHTML=`<svg width="100%" viewBox="0 0 340 260"><path d="M45 20V220H330" fill="none" stroke="var(--tx)"/>${p.map(([x,y])=>`<circle cx="${sx(x)}" cy="${sy(y)}" r="5" fill="var(--ac)" stroke="var(--tx)"/>`).join('')}<text x="5" y="14">${L(ky)}</text><text x="40" y="34" text-anchor="end">${fmt(y1)}</text><text x="40" y="214" text-anchor="end">${fmt(y0)}</text><text x="55" y="235">${fmt(x0)}</text><text x="320" y="235" text-anchor="end">${fmt(x1)}</text><text x="190" y="253" text-anchor="middle">${L(kx)}</text></svg>`;
+$('cr').textContent=n<2||!b||!c?'Correlação: dados insuficientes':'Correlação: '+Math.max(-1,Math.min(1,a/Math.sqrt(b*c))).toFixed(3).replace('.',',')}
+const COLS=['id','pista','evento','data','hora','puxada','veiculo','carac','quem','tu','gu',...NUM.map(n=>n[0])];
+const HEAD=['ID','Pista','Evento','Data','Hora','Puxada','Veículo','Característica','Quem registra','Unidade temperatura','Unidade grip',...NUM.map(n=>n[1])];
+function toCSV(a){const cell=(v,k)=>{v=String(v??'');if(NUM.some(n=>n[0]==k))v=v.replace('.',',');else if(/^[=+\-@]/.test(v))v="'"+v;return /[;"\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+return '\ufeff'+[HEAD.join(';'),...a.map(r=>COLS.map(k=>cell(r[k],k)).join(';'))].join('\r\n')}
+function idb(mode,fn){return new Promise((ok,no)=>{const o=indexedDB.open('mg',1);o.onupgradeneeded=()=>o.result.createObjectStore('h');o.onerror=no;o.onsuccess=()=>{const q=fn(o.result.transaction('h',mode).objectStore('h'));q.onsuccess=()=>ok(q.result);q.onerror=no}})}
+let lastFile;idb('readonly',s=>s.get('csv')).then(h=>lastFile=h).catch(()=>{});
+async function exportCSV(){const i=$('di').value,f=$('df').value,a=sorted().filter(r=>(!i||r.data>=i)&&(!f||r.data<=f));if(!a.length)return alert('Nenhum registro no período.');
+const name=`mastergrip_${now().data}.csv`,blob=new Blob([toCSV(a)],{type:'text/csv'});
+if(window.showSaveFilePicker){try{const o={suggestedName:name,id:'mgcsv',types:[{description:'CSV',accept:{'text/csv':['.csv']}}]};if(lastFile)o.startIn=lastFile;
+let h;try{h=await showSaveFilePicker(o)}catch(e){if(e.name=='AbortError')return;delete o.startIn;h=await showSaveFilePicker(o)}
+const w=await h.createWritable();await w.write(blob);await w.close();lastFile=h;idb('readwrite',s=>s.put(h,'csv')).catch(()=>{});$('msg').textContent=`${a.length} registro(s) exportado(s).`;return}catch(e){if(e.name=='AbortError')return}}
+const l=document.createElement('a');l.href=URL.createObjectURL(blob);l.download=name;l.click();$('msg').textContent='Arquivo enviado para a pasta Downloads.'}
+function parse(t){t=t.replace(/^\ufeff/,'');const d=t.split('\n')[0].includes(';')?';':',',out=[[]];let c='',q=false;
+for(let i=0;i<t.length;i++){const x=t[i];if(q){if(x=='"'){if(t[i+1]=='"'){c+=x;i++}else q=false}else c+=x}else if(x=='"')q=true;else if(x==d){out.at(-1).push(c);c=''}else if(x=='\n'){out.at(-1).push(c);c='';out.push([])}else if(x!='\r')c+=x}
+out.at(-1).push(c);return out.filter(r=>r.some(v=>v))}
+function fromCSV(t){const[h,...rows]=parse(t),ix=COLS.map((k,i)=>h.indexOf(HEAD[i]));if(['pista','data','puxada'].some(k=>ix[COLS.indexOf(k)]<0))throw 0;
+return rows.map((row,n)=>{const r={};COLS.forEach((k,i)=>{let v=(row[ix[i]]??'').replace(/^'(?=[=+\-@])/,'');if(NUM.some(q=>q[0]==k))v=v.replace(',','.');r[k]=v});
+const br=r.data.match(/^(\d\d?)\/(\d\d?)\/(\d{4})$/);if(br)r.data=`${br[3]}-${br[2].padStart(2,'0')}-${br[1].padStart(2,'0')}`;
+if(!/^\d{4}-\d\d-\d\d$/.test(r.data))throw 0;if(!/^[a-z0-9]+$/i.test(r.id))r.id='i'+Date.now().toString(36)+n;if(!GF[r.gu])r.gu=cfg.gu;if(r.tu!='°C'&&r.tu!='°F')r.tu=cfg.tu;return r})}
+function pick(replace){const f=$('file');f.value='';f.onchange=async()=>{try{const a=fromCSV(await f.files[0].text());if(!a.length)throw 0;
+if(replace&&!confirm(`Apagar os ${recs.length} registros atuais e importar ${a.length}?`))return;
+const ids=new Set(recs.map(r=>r.id)),add=replace?a:a.filter(r=>!ids.has(r.id)),next=replace?a:[...recs,...add];if(!save('mg_recs',next))return;recs=next;
+for(const[k,p]of[['tracks','pista'],['cars','veiculo'],['feats','carac']])cfg[k]=[...new Set([...cfg[k],...add.map(r=>r[p]).filter(Boolean)])];save('mg_cfg',cfg);$('msg').textContent=`${add.length} registro(s) importado(s). Total: ${recs.length}.`}catch(e){alert('Arquivo não reconhecido. Use um CSV exportado pelo Master Grip.')}};f.click()}
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');navigator.storage?.persist?.();render();
+</script></body></html>
