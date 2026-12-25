@@ -13,7 +13,7 @@ label{display:block;margin:10px 0 3px;font-size:.9rem}.r{display:flex;gap:6px;fl
 h2{font-size:1.05rem;margin:22px 0 6px}.sc{overflow-x:auto;background:var(--cd);border-radius:6px}svg{display:block;fill:var(--tx);font-size:12px}
 .big{font-size:2rem;font-weight:800;text-align:center}
 </style></head><body><div class="w"><header><img src="Master_Grip_1.png" alt="Master Grip MG87 Racing Team"></header><nav id="nav"></nav><h1 id="h"></h1>
-<div class="r"><button onclick="help()">Instruções</button></div><ul class="i" id="help" hidden></ul><main id="m"></main></div>
+<div class="r"><button onclick="help()">Instruções</button><small>Versão 3</small></div><ul class="i" id="help" hidden></ul><main id="m"></main></div>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
